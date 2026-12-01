@@ -12,10 +12,36 @@
  */
 "use strict";
 
+/* ===================== 本地化开关（只改这里，提交后在小火箭里更新模块） =====================
+ * G1_FORCE_CLIENT:
+ *   "GoogleMobile" = 30TB 主按钮优先走 com.google.GoogleMobile.30tb.m（彩色 G 图标 Google App 通道）← 当前默认
+ *   "GoogleOne"    = 30TB 主按钮改走 com.google.one.30tb.m（Google One App 通道）
+ *   ""             = 不强制，按 User-Agent 自动识别（上游原版行为）
+ * G1_DUAL_MOUNT:
+ *   true  = 同一页再挂一个「第二槽位」（Pro 5TB 按月 按钮 → 另一个 30TB SKU），一页连点实测两个号 ← 当前默认
+ *   false = 只挂主按钮那一个 30TB SKU
+ * 组合关系：主按钮取 G1_FORCE_CLIENT，第二槽位自动取「另一个」号，永远不会重复。
+ * 注意：以上只影响「默认映射」；若在 https://one.google.com/g1-sku-report 应用过模板（自定义规则），以自定义规则为准。
+ * ========================================================================================= */
+var G1_FORCE_CLIENT = "GoogleMobile";
+var G1_DUAL_MOUNT = true;
+
+function g1PrimarySku() {
+  if (G1_FORCE_CLIENT === "GoogleOne") return "com.google.one.30tb.m";
+  if (G1_FORCE_CLIENT === "GoogleMobile") return "com.google.GoogleMobile.30tb.m";
+  return "com.google.one.30tb.m"; // 自动识别模式的主按钮，保持上游默认
+}
+
+function g1SecondarySku() {
+  return g1PrimarySku() === "com.google.one.30tb.m"
+    ? "com.google.GoogleMobile.30tb.m"
+    : "com.google.one.30tb.m";
+}
+
 function createG1MappingConfig(store) {
   var KEY = "g1.sku.mappings.v1";
   var LIMIT = 30;
-  var DEFAULT_REVISION = "defaults-v9.7-tr30tb";
+  var DEFAULT_REVISION = "defaults-v9.7.2-tr30tb-dual";
   var SOURCE_PREFIX = "g1.ios.2tb.";
   var READ_ERROR = "本地映射存储暂未就绪，本次保持响应原样。";
   var CONFIG_ERROR = "映射配置格式异常，当前暂停改写；请恢复默认后重新编辑。";
@@ -25,11 +51,15 @@ function createG1MappingConfig(store) {
   var RECORD_FIELDS = ["schemaVersion", "revision", "updatedAt", "customized", "rules"];
 
   function defaults() {
-    return [
-      { id: "default-30tb", match: "exact", from: "g1.ios.30tb.ai.pro.m", to: "com.google.one.30tb.m", enabled: true },
-      { id: "default-30tb-legacy", match: "exact", from: "g1.ios.30tb.m", to: "com.google.one.30tb.m", enabled: true },
-      { id: "default-20tb", match: "exact", from: "g1.ios.20tb.m.v2", to: "g1.ios.20tb.m", enabled: true }
+    var rules = [
+      { id: "default-30tb", match: "exact", from: "g1.ios.30tb.ai.pro.m", to: g1PrimarySku(), enabled: true },
+      { id: "default-30tb-legacy", match: "exact", from: "g1.ios.30tb.m", to: g1PrimarySku(), enabled: true }
     ];
+    if (G1_DUAL_MOUNT) {
+      rules.push({ id: "default-30tb-dual", match: "exact", from: "g1.ios.2tb.ai.m", to: g1SecondarySku(), enabled: true });
+    }
+    rules.push({ id: "default-20tb", match: "exact", from: "g1.ios.20tb.m.v2", to: "g1.ios.20tb.m", enabled: true });
+    return rules;
   }
 
   function presets() {
@@ -427,7 +457,7 @@ function createG1MappingConfig(store) {
 }
 
 (function () {
-  var VERSION = "g1-acq-v9.7.1-local";
+  var VERSION = "g1-acq-v9.7.2-local";
   var SOURCE_PREFIX = "g1.ios.2tb.";
   var TEST_KEY = "g1.pro.annual.test.v1";
   var SCAN_KEY = "g1.sku.scan.v1";
@@ -436,14 +466,7 @@ function createG1MappingConfig(store) {
   var SCAN_LIMIT = 300;
   var RECENT_LIMIT = 10;
   var MAX_EVENT_COUNT = 9007199254740991;
-  /* ===== 本地化开关（只有本文件生效，改完保存重装模块即可） =====
-   * FORCE_CLIENT:
-   *   ""             = 保持原版行为，按 User-Agent 自动识别客户端（默认）
-   *   "GoogleOne"    = 强制把 30TB 映射成 com.google.one.30tb.m（Google One App 通道）
-   *   "GoogleMobile" = 强制把 30TB 映射成 com.google.GoogleMobile.30tb.m（彩色 G 图标 Google App 通道）
-   * 注意：强制值只在「映射配置=默认」时生效；若你在 /g1-sku-report 里应用过模板（自定义规则），以自定义规则为准。
-   */
-  var FORCE_CLIENT = "";
+  // 本地化开关在文件顶部（G1_FORCE_CLIENT / G1_DUAL_MOUNT），这里不再重复定义。
   var url = typeof $request === "object" && $request ? $request.url : "";
 
   if (typeof url !== "string" || !/^https:\/\/one\.google\.com\//.test(url) ||
@@ -475,16 +498,18 @@ function createG1MappingConfig(store) {
   }
 
   var appClient = detectIosAppClient(typeof $request === "object" ? $request : null, url);
-  if (FORCE_CLIENT === "GoogleOne" || FORCE_CLIENT === "GoogleMobile") {
-    console.log("[g1-acq] FORCE_CLIENT=" + FORCE_CLIENT + " (detected=" + (appClient || "unknown") + ")");
-    appClient = FORCE_CLIENT;
+  if (G1_FORCE_CLIENT === "GoogleOne" || G1_FORCE_CLIENT === "GoogleMobile") {
+    console.log("[g1-acq] FORCE_CLIENT=" + G1_FORCE_CLIENT + " (detected=" + (appClient || "unknown") + ")");
+    appClient = G1_FORCE_CLIENT;
   }
   var mappingEngine = createG1MappingConfig(typeof $persistentStore === "undefined" ? null : $persistentStore);
   var mappingConfig = mappingEngine.read();
   var MODE = mappingConfig.mode;
   var configError = mappingConfig.status === "invalid" || mappingConfig.status === "unavailable";
-  console.log("[g1-acq] " + VERSION + " mappingStatus=" + mappingConfig.status +
-    " mappingRevision=" + mappingConfig.revision + " mode=" + MODE + (appClient ? " client=" + appClient : ""));
+  console.log("[g1-acq] " + VERSION + " profile=" + (G1_FORCE_CLIENT || "auto") + (G1_DUAL_MOUNT ? "+dual" : "") +
+    " primary=" + g1PrimarySku() + " secondary=" + (G1_DUAL_MOUNT ? g1SecondarySku() : "-") +
+    " mappingStatus=" + mappingConfig.status + " mappingRevision=" + mappingConfig.revision +
+    " mode=" + MODE + (appClient ? " client=" + appClient : ""));
 
   var body = typeof $response === "object" && $response ? $response.body : undefined;
   var foundSkusInThisResp = [];
@@ -510,7 +535,9 @@ function createG1MappingConfig(store) {
         var rule = mappingEngine.resolve(id, mappingConfig);
         if (!rule) return match;
         var targetSku = rule.to;
-        if (mappingConfig.status === "default" && targetSku === "com.google.one.30tb.m" && appClient === "GoogleMobile") {
+        // 仅在「单挂 + 自动识别」模式下才用 UA 把 One 号切成 GoogleMobile；双挂模式保持两个槽位互不相同。
+        if (!G1_DUAL_MOUNT && !G1_FORCE_CLIENT && mappingConfig.status === "default" &&
+            targetSku === "com.google.one.30tb.m" && appClient === "GoogleMobile") {
           targetSku = "com.google.GoogleMobile.30tb.m";
         }
         var isAnnual = id.indexOf(SOURCE_PREFIX) === 0 && id.length > SOURCE_PREFIX.length;

@@ -1,13 +1,13 @@
-﻿/* Local-only report served by a Shadowrocket http-request script. */
+/* Local-only report served by a Shadowrocket http-request script. */
 "use strict";
 
 (function () {
   var ROOT = "https://one.google.com/g1-sku-report";
-  var VERSION = "v9.7.0";
-  var COLLECTOR_VERSION = "g1-acq-v9.7-mappings";
+  var VERSION = "v9.7.2";
+  var COLLECTOR_VERSION = "g1-acq-v9.7.2-local";
   var DEBUG_KEY = "g1.debug.logs.v1";
   var MODE_NAMES = {
-    discount75: "默认模式：土区～三折～ 30TB (One/GoogleApp 自适应) + 土区 20TB",
+    discount75: "默认模式：土区～三折～ 30TB（主 GoogleMobile · 副 One 双挂）+ 土区 20TB",
     custom: "手动映射",
     trial: "Ultra 1个月免费试用优先（历史模式）",
     discount: "Ultra 三个月一折优先（历史模式）"
@@ -18,11 +18,27 @@
   var TEST_KEY = "g1.pro.annual.test.v1";
 
   // BEGIN GENERATED MAPPING CONFIG
+/* ===== 本地化开关：必须与 g1-acq.js 顶部完全一致，否则面板显示的「默认映射」与运行时实际改写会不一致 ===== */
+var G1_FORCE_CLIENT = "GoogleMobile";
+var G1_DUAL_MOUNT = true;
+
+function g1PrimarySku() {
+  if (G1_FORCE_CLIENT === "GoogleOne") return "com.google.one.30tb.m";
+  if (G1_FORCE_CLIENT === "GoogleMobile") return "com.google.GoogleMobile.30tb.m";
+  return "com.google.one.30tb.m";
+}
+
+function g1SecondarySku() {
+  return g1PrimarySku() === "com.google.one.30tb.m"
+    ? "com.google.GoogleMobile.30tb.m"
+    : "com.google.one.30tb.m";
+}
+
 /* Shared local mapping configuration for the runtime and report controller. */
 function createG1MappingConfig(store) {
   var KEY = "g1.sku.mappings.v1";
   var LIMIT = 30;
-  var DEFAULT_REVISION = "defaults-v9.7-tr30tb";
+  var DEFAULT_REVISION = "defaults-v9.7.2-tr30tb-dual";
   var SOURCE_PREFIX = "g1.ios.2tb.";
   var READ_ERROR = "本地映射存储暂未就绪，本次保持响应原样。";
   var CONFIG_ERROR = "映射配置格式异常，当前暂停改写；请恢复默认后重新编辑。";
@@ -32,11 +48,15 @@ function createG1MappingConfig(store) {
   var RECORD_FIELDS = ["schemaVersion", "revision", "updatedAt", "customized", "rules"];
 
   function defaults() {
-    return [
-      { id: "default-30tb", match: "exact", from: "g1.ios.30tb.ai.pro.m", to: "com.google.one.30tb.m", enabled: true },
-      { id: "default-30tb-legacy", match: "exact", from: "g1.ios.30tb.m", to: "com.google.one.30tb.m", enabled: true },
-      { id: "default-20tb", match: "exact", from: "g1.ios.20tb.m.v2", to: "g1.ios.20tb.m", enabled: true }
+    var rules = [
+      { id: "default-30tb", match: "exact", from: "g1.ios.30tb.ai.pro.m", to: g1PrimarySku(), enabled: true },
+      { id: "default-30tb-legacy", match: "exact", from: "g1.ios.30tb.m", to: g1PrimarySku(), enabled: true }
     ];
+    if (G1_DUAL_MOUNT) {
+      rules.push({ id: "default-30tb-dual", match: "exact", from: "g1.ios.2tb.ai.m", to: g1SecondarySku(), enabled: true });
+    }
+    rules.push({ id: "default-20tb", match: "exact", from: "g1.ios.20tb.m.v2", to: "g1.ios.20tb.m", enabled: true });
+    return rules;
   }
 
   function presets() {

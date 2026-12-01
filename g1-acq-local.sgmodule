@@ -1,5 +1,5 @@
-#!name=G1 ACQ Plus 本地版 v9.7.1（com.google.one.30tb.m / com.google.GoogleMobile.30tb.m）
-#!desc=dongfangliu/ttt 自托管版：30TB 默认按客户端自动识别，也可在 g1-acq.js 顶部用 FORCE_CLIENT 强制成 Google One App 通道(com.google.one.30tb.m) 或 Google App 通道(com.google.GoogleMobile.30tb.m)；保留土区 Ultra 20TB → g1.ios.20tb.m。两条脚本都指向本仓库，不再跟随上游自动更新，避免可用 SKU 被改掉。
+#!name=G1 ACQ Plus v9.7.2 自托管（主 GoogleMobile · 副 One 双 30TB 双挂）
+#!desc=v9.7.2：默认双槽位同页双挂——Ultra 20x(30TB) → com.google.GoogleMobile.30tb.m，Pro 5TB 按月 → com.google.one.30tb.m，Ultra 5x(20TB) → g1.ios.20tb.m，一页连点即可分别测两个号；g1-acq.js 顶部 G1_FORCE_CLIENT / G1_DUAL_MOUNT 可一键改单通道或主副互换。两条脚本均托管于本仓库，不跟随上游更新。
 #!system=ios
 
 [Rule]
